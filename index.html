@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soumission — devis et factures TPS/TVQ</title>
+<meta name="description" content="Créez des soumissions et des factures professionnelles avec TPS/TVQ en deux minutes. Signature du client par lien. Gratuit, sans compte, rien ne quitte votre appareil.">
+<meta name="theme-color" content="#14532d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314532d'/%3E%3Cpath d='M18 14h20l10 10v26H18z' fill='%23fff'/%3E%3Cpath d='M24 34l6 6 11-13' stroke='%2316a34a' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Aller au contenu</a>
+
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="currentColor"/><path d="M18 14h20l10 10v26H18z" fill="#fff"/><path d="M24 34l6 6 11-13" stroke="#16a34a" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Soumission</span>
+  </div>
+  <nav class="actions" aria-label="Actions" id="appActions">
+    <button class="btn ghost" id="btnDocs" aria-haspopup="dialog"><span data-i18n="myDocs">Mes documents</span> <span class="pill" id="docCount">0</span></button>
+    <button class="btn ghost" id="btnNewQuote" data-i18n="newQuote">+ Soumission</button>
+    <button class="btn ghost" id="btnNewInvoice" data-i18n="newInvoice">+ Facture</button>
+    <button class="btn ghost lang" id="btnLang" aria-label="English">EN</button>
+  </nav>
+</header>
+
+<main id="main">
+  <!-- ========== Editor mode ========== -->
+  <div id="editorMode" class="layout">
+    <div class="mobile-tabs" role="tablist" aria-label="Vue">
+      <button role="tab" id="tabEdit" aria-selected="true" aria-controls="editor" data-i18n="tabEdit">Modifier</button>
+      <button role="tab" id="tabPreview" aria-selected="false" aria-controls="previewWrap" data-i18n="tabPreview">Aperçu</button>
+    </div>
+
+    <section id="editor" class="editor" aria-label="Éditeur">
+      <div class="doc-head card">
+        <div class="seg" role="radiogroup" aria-label="Type" id="typeSeg">
+          <button role="radio" data-type="quote" data-i18n="quote">Soumission</button>
+          <button role="radio" data-type="invoice" data-i18n="invoice">Facture</button>
+        </div>
+        <div class="grid3">
+          <label><span data-i18n="number">Numéro</span><input data-f="number" autocomplete="off"></label>
+          <label><span data-i18n="date">Date</span><input type="date" data-f="date"></label>
+          <label><span id="dueLabel" data-i18n="validUntil">Valide jusqu'au</span><input type="date" data-f="due"></label>
+        </div>
+        <div class="grid2">
+          <label><span data-i18n="status">Statut</span>
+            <select data-f="status" id="statusSel"></select>
+          </label>
+          <label><span data-i18n="docLang">Langue du document</span>
+            <select data-f="docLang"><option value="fr">Français</option><option value="en">English</option></select>
+          </label>
+        </div>
+      </div>
+
+      <details class="card" id="secBiz">
+        <summary><span data-i18n="secBiz">Votre entreprise</span><small data-i18n="savedOnce">enregistrée une fois pour tous vos documents</small></summary>
+        <div class="grid2">
+          <label class="span2"><span data-i18n="bizName">Nom de l'entreprise</span><input data-p="name" autocomplete="organization"></label>
+          <label class="span2"><span data-i18n="address">Adresse</span><textarea rows="2" data-p="address" autocomplete="street-address"></textarea></label>
+          <label><span data-i18n="phone">Téléphone</span><input data-p="phone" type="tel" autocomplete="tel"></label>
+          <label><span data-i18n="email">Courriel</span><input data-p="email" type="email" autocomplete="email"></label>
+          <label><span data-i18n="gstNo">No TPS</span><input data-p="gst" placeholder="123456789 RT0001"></label>
+          <label><span data-i18n="qstNo">No TVQ</span><input data-p="qst" placeholder="1234567890 TQ0001"></label>
+          <label><span data-i18n="rbq">Licence RBQ (facultatif)</span><input data-p="rbq" placeholder="0000-0000-00"></label>
+          <label><span data-i18n="accent">Couleur</span><input type="color" data-p="color"></label>
+          <div class="span2 logo-row">
+            <div class="logo-prev" id="logoPrev" aria-hidden="true"></div>
+            <label class="btn small file"><span data-i18n="uploadLogo">Téléverser un logo</span><input type="file" id="logoInput" accept="image/png,image/jpeg,image/svg+xml,image/webp"></label>
+            <button class="btn small ghost" id="logoClear" data-i18n="remove">Retirer</button>
+          </div>
+          <label class="span2"><span data-i18n="payNote">Modalités de paiement (affichées sur les factures)</span><textarea rows="2" data-p="payNote"></textarea></label>
+        </div>
+      </details>
+
+      <details class="card" open id="secClient">
+        <summary><span data-i18n="secClient">Client</span></summary>
+        <div class="grid2">
+          <label class="span2"><span data-i18n="clientName">Nom du client</span><input data-f="client.name" list="clientList" autocomplete="off"></label>
+          <datalist id="clientList"></datalist>
+          <label class="span2"><span data-i18n="address">Adresse</span><textarea rows="2" data-f="client.address"></textarea></label>
+          <label><span data-i18n="email">Courriel</span><input type="email" data-f="client.email"></label>
+          <label><span data-i18n="phone">Téléphone</span><input type="tel" data-f="client.phone"></label>
+          <label class="span2"><span data-i18n="project">Projet / chantier</span><input data-f="project"></label>
+        </div>
+      </details>
+
+      <details class="card" open id="secItems">
+        <summary><span data-i18n="secItems">Lignes</span></summary>
+        <div class="items-head" aria-hidden="true">
+          <span data-i18n="desc">Description</span><span data-i18n="qty">Qté</span><span data-i18n="unit">Unité</span><span data-i18n="price">Prix</span><span data-i18n="tax">Tx</span><span></span>
+        </div>
+        <ol id="items" class="items"></ol>
+        <div class="row gap">
+          <button class="btn small" id="addItem" data-i18n="addItem">+ Ajouter une ligne</button>
+          <button class="btn small ghost" id="addSection" data-i18n="addSection">+ Titre de section</button>
+        </div>
+      </details>
+
+      <details class="card" open id="secTax">
+        <summary><span data-i18n="secTax">Taxes et conditions</span></summary>
+        <div class="grid2">
+          <label><span data-i18n="province">Province du client</span><select data-f="province" id="provSel"></select></label>
+          <label><span data-i18n="discount">Rabais (%)</span><input type="number" min="0" max="100" step="0.5" data-f="discountPct" inputmode="decimal"></label>
+          <label><span data-i18n="deposit">Acompte demandé (%)</span><input type="number" min="0" max="100" step="5" data-f="depositPct" inputmode="decimal"></label>
+          <label><span data-i18n="paid">Déjà payé ($)</span><input type="number" min="0" step="0.01" data-f="paidAmount" inputmode="decimal"></label>
+          <label class="span2"><span data-i18n="notes">Notes et conditions</span><textarea rows="3" data-f="notes"></textarea></label>
+        </div>
+        <p class="hint" id="taxHint"></p>
+      </details>
+
+      <details class="card" open id="secSign">
+        <summary><span data-i18n="secSign">Acceptation du client</span><small id="signState"></small></summary>
+        <p class="hint" data-i18n="signHelp">Envoyez un lien à votre client : il voit la soumission, la signe sur son téléphone et vous renvoie le lien signé. Aucun serveur, aucun compte.</p>
+        <div class="row gap wrap">
+          <button class="btn" id="btnShare" data-i18n="makeLink">Créer le lien de signature</button>
+          <button class="btn ghost" id="btnSignHere" data-i18n="signHere">Faire signer sur cet appareil</button>
+        </div>
+        <div id="shareOut" class="share-out" hidden>
+          <label><span data-i18n="linkLabel">Lien à envoyer</span><input id="shareUrl" readonly></label>
+          <div class="row gap wrap">
+            <button class="btn small" id="copyShare" data-i18n="copy">Copier</button>
+            <a class="btn small ghost" id="mailShare" data-i18n="sendEmail">Envoyer par courriel</a>
+          </div>
+        </div>
+        <label class="import"><span data-i18n="pasteSigned">Coller un lien signé reçu</span>
+          <span class="row gap"><input id="importUrl" placeholder="https://…#s=…"><button class="btn small" id="importBtn" data-i18n="import">Importer</button></span>
+        </label>
+      </details>
+
+      <div class="sticky-actions">
+        <button class="btn primary" id="btnPrint" data-i18n="printPdf">Imprimer / PDF</button>
+        <button class="btn" id="btnConvert" data-i18n="convert">Convertir en facture</button>
+        <button class="btn ghost" id="btnDuplicate" data-i18n="duplicate">Dupliquer</button>
+      </div>
+    </section>
+
+    <section id="previewWrap" class="preview-wrap" aria-label="Aperçu">
+      <div class="totals-strip" aria-live="polite" id="totalsStrip"></div>
+      <div class="paper-scaler"><article id="paper" class="paper"></article></div>
+    </section>
+  </div>
+
+  <!-- ========== Client (signing) mode ========== -->
+  <div id="clientMode" class="client-mode" hidden>
+    <div class="client-banner card">
+      <h1 id="cmTitle"></h1>
+      <p id="cmLead"></p>
+    </div>
+    <div class="paper-scaler"><article id="cmPaper" class="paper"></article></div>
+    <section class="card sign-card" id="cmSign" aria-labelledby="cmSignTitle">
+      <h2 id="cmSignTitle" data-i18n="acceptTitle">Accepter cette soumission</h2>
+      <label><span data-i18n="yourName">Votre nom</span><input id="cmName" autocomplete="name"></label>
+      <div class="sig-box">
+        <span data-i18n="signBelow">Signez dans le cadre</span>
+        <canvas id="cmCanvas" aria-label="Zone de signature" role="img"></canvas>
+        <button class="btn small ghost" id="cmClear" data-i18n="clear">Effacer</button>
+      </div>
+      <label class="check"><input type="checkbox" id="cmAgree"> <span data-i18n="agree">J'accepte les travaux, les prix et les conditions ci-dessus.</span></label>
+      <button class="btn primary big" id="cmAccept" data-i18n="acceptBtn">Signer et accepter</button>
+      <p class="err" id="cmErr" role="alert"></p>
+    </section>
+    <section class="card sign-card" id="cmDone" hidden>
+      <h2 data-i18n="thanks">Merci ! C'est signé.</h2>
+      <p data-i18n="sendBack">Renvoyez ce lien à l'entreprise pour confirmer :</p>
+      <input id="cmSignedUrl" readonly>
+      <div class="row gap wrap">
+        <button class="btn primary" id="cmCopy" data-i18n="copy">Copier</button>
+        <a class="btn" id="cmMail" data-i18n="sendEmail">Envoyer par courriel</a>
+        <button class="btn ghost" id="cmPrint" data-i18n="printCopy">Imprimer ma copie</button>
+      </div>
+    </section>
+    <p class="made-with"><a href="./" data-i18n="madeWith">Fait avec Soumission — créez les vôtres gratuitement</a></p>
+  </div>
+</main>
+
+<!-- Documents drawer -->
+<dialog id="docsDlg" class="drawer" aria-labelledby="docsTitle">
+  <div class="drawer-head">
+    <h2 id="docsTitle" data-i18n="myDocs">Mes documents</h2>
+    <button class="icon-btn" id="docsClose" aria-label="Fermer">✕</button>
+  </div>
+  <div class="stats" id="docStats"></div>
+  <div class="row gap wrap filters">
+    <input type="search" id="docSearch" aria-label="Rechercher" data-i18n-ph="search" placeholder="Rechercher un client, un numéro…">
+    <select id="docFilter" aria-label="Filtre">
+      <option value="all" data-i18n="all">Tous</option>
+      <option value="quote" data-i18n="quotes">Soumissions</option>
+      <option value="invoice" data-i18n="invoices">Factures</option>
+      <option value="unpaid" data-i18n="unpaid">Factures impayées</option>
+    </select>
+  </div>
+  <ul id="docList" class="doc-list"></ul>
+  <div class="drawer-foot row gap wrap">
+    <button class="btn small ghost" id="exportJson" data-i18n="backup">Sauvegarder (JSON)</button>
+    <label class="btn small ghost file"><span data-i18n="restore">Restaurer</span><input type="file" id="importJson" accept="application/json,.json"></label>
+    <button class="btn small ghost" id="exportCsv" data-i18n="csv">Exporter CSV (comptable)</button>
+  </div>
+</dialog>
+
+<!-- Sign-here dialog -->
+<dialog id="signDlg" class="modal" aria-labelledby="signDlgTitle">
+  <h2 id="signDlgTitle" data-i18n="acceptTitle">Accepter cette soumission</h2>
+  <label><span data-i18n="clientName">Nom du client</span><input id="sdName"></label>
+  <div class="sig-box">
+    <span data-i18n="signBelow">Signez dans le cadre</span>
+    <canvas id="sdCanvas" aria-label="Zone de signature" role="img"></canvas>
+    <button class="btn small ghost" id="sdClear" data-i18n="clear">Effacer</button>
+  </div>
+  <p class="err" id="sdErr" role="alert"></p>
+  <div class="row gap end">
+    <button class="btn ghost" id="sdCancel" data-i18n="cancel">Annuler</button>
+    <button class="btn primary" id="sdOk" data-i18n="acceptBtn">Signer et accepter</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<footer class="foot">
+  <p data-i18n="privacy">Vos données restent dans ce navigateur. Aucun compte, aucun suivi.</p>
+  <p>© zito7</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
