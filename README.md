@@ -18,7 +18,7 @@ Soumission est un outil web gratuit pour les entrepreneurs, travailleurs autonom
 - **Aperçu imprimable** format Lettre, PDF via « Imprimer », logo et couleur de l'entreprise.
 - **Mes documents** : recherche, statuts (brouillon, envoyée, acceptée, payée, en retard), sommes à recevoir, export CSV pour le comptable, sauvegarde/restauration JSON.
 - **Bilingue** : interface et document en français ou en anglais, indépendamment.
-- **Confidentiel** : tout reste dans le navigateur (localStorage). Aucun compte, aucun suivi, aucun serveur.
+- **Confidentiel** : tout reste dans le navigateur (localStorage). Aucun compte, aucun suivi, aucun serveur. [Politique de confidentialité](https://zito7.github.io/soumission/privacy.html) bilingue et bouton « Effacer toutes mes données ».
 
 ## English
 

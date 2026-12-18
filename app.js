@@ -26,6 +26,9 @@ const UI = {
     all:'Tous', quotes:'Soumissions', invoices:'Factures', unpaid:'Factures impayées', backup:'Sauvegarder (JSON)',
     restore:'Restaurer', csv:'Exporter CSV (comptable)', cancel:'Annuler',
     privacy:'Vos données restent dans ce navigateur. Aucun compte, aucun suivi.',
+    privacyLink:'Politique de confidentialité', wipe:'Effacer toutes mes données', wipeTitle:'Effacer toutes vos données ?',
+    wipeText:"Tous vos documents, votre profil d'entreprise et votre logo seront supprimés de ce navigateur. Cette action est définitive. Nous n'avons aucune copie : rien n'est stocké ailleurs.",
+    wipeBackup:"Sauvegarder d'abord (JSON)", wipeOk:'Oui, tout effacer', wiped:'Toutes vos données ont été effacées.',
     st_draft:'Brouillon', st_sent:'Envoyée', st_accepted:'Acceptée', st_refused:'Refusée', st_paid:'Payée', st_overdue:'En retard',
     subtotal:'Sous-total', total:'Total', balance:'Solde',
     taxHintQC:'Québec : TPS 5 % + TVQ 9,975 %, calculées séparément sur le montant taxable. Vérifiez les taux en vigueur.',
@@ -68,6 +71,9 @@ const UI = {
     all:'All', quotes:'Quotes', invoices:'Invoices', unpaid:'Unpaid invoices', backup:'Back up (JSON)',
     restore:'Restore', csv:'Export CSV (bookkeeping)', cancel:'Cancel',
     privacy:'Your data stays in this browser. No account, no tracking.',
+    privacyLink:'Privacy policy', wipe:'Erase all my data', wipeTitle:'Erase all your data?',
+    wipeText:'All your documents, your business profile and your logo will be deleted from this browser. This cannot be undone. We have no copy: nothing is stored anywhere else.',
+    wipeBackup:'Back up first (JSON)', wipeOk:'Yes, erase everything', wiped:'All your data has been erased.',
     st_draft:'Draft', st_sent:'Sent', st_accepted:'Accepted', st_refused:'Declined', st_paid:'Paid', st_overdue:'Overdue',
     subtotal:'Subtotal', total:'Total', balance:'Balance',
     taxHintQC:'Quebec: GST 5% + QST 9.975%, each computed on the taxable amount. Check current rates.',
@@ -146,9 +152,9 @@ let lang = store.get('sm.lang', 'fr');
 const t = k => (UI[lang] && UI[lang][k]) || UI.fr[k] || k;
 
 const defaultProfile = () => ({
-  name:'Rénovations Boréal inc.', address:'1250, rue des Érables\nQuébec (Québec) G1R 2B5', phone:'418 555-0142',
-  email:'info@renovationsboreal.example', gst:'123456789 RT0001', qst:'1234567890 TQ0001', rbq:'5678-1234-01',
-  color:'#14532d', logo:'', payNote:'Virement Interac à info@renovationsboreal.example ou chèque à l’ordre de Rénovations Boréal inc. Payable dans les 30 jours.',
+  name:'Rénovations Exemple inc.', address:'1250, rue des Érables\nQuébec (Québec) G1R 2B5', phone:'418 555-0142',
+  email:'info@renovations-exemple.example', gst:'123456789 RT0001', qst:'1234567890 TQ0001', rbq:'5678-1234-01',
+  color:'#14532d', logo:'', payNote:'Virement Interac à info@renovations-exemple.example ou chèque à l’ordre de Rénovations Exemple inc. Payable dans les 30 jours.',
   counters:{}
 });
 let profile = store.get('sm.profile', null);
@@ -198,14 +204,15 @@ function exampleDoc() {
 if (!docs) { docs = [exampleDoc()]; }
 let current = docs.find(d => d.id === store.get('sm.current', '')) || docs[0];
 
-let saveTimer;
+let saveTimer, wiping = false;
 function save() {
   clearTimeout(saveTimer);
+  if (wiping) return;
   saveTimer = setTimeout(() => {
     store.set('sm.profile', profile); store.set('sm.docs', docs); store.set('sm.current', current.id);
   }, 250);
 }
-function saveNow() { clearTimeout(saveTimer); store.set('sm.profile', profile); store.set('sm.docs', docs); store.set('sm.current', current.id); }
+function saveNow() { clearTimeout(saveTimer); if (wiping) return; store.set('sm.profile', profile); store.set('sm.docs', docs); store.set('sm.current', current.id); }
 
 /* ---------------- calculations ---------------- */
 function calc(doc) {
@@ -392,6 +399,7 @@ function applyLang() {
   b.setAttribute('aria-label', lang === 'en' ? 'Français' : 'English');
   b.setAttribute('lang', lang === 'en' ? 'fr' : 'en');
   $('#docsClose').setAttribute('aria-label', lang === 'en' ? 'Close' : 'Fermer');
+  $$('a[href^="privacy.html"]').forEach(a => a.href = 'privacy.html' + (lang === 'en' ? '#en' : ''));
   document.title = lang === 'en' ? 'Soumission — GST/QST quotes & invoices' : 'Soumission — devis et factures TPS/TVQ';
   fillProvinces();
 }
@@ -771,6 +779,16 @@ function bindEditor() {
     if (a === 'paid') { doc.status = 'paid'; doc.paidAmount = calc(doc).total; if (doc === current) fillEditor(); saveNow(); refresh(); renderDocList(); }
     if (a === 'del') deleteDoc(doc);
   });
+  $('#btnWipe').onclick = () => { $('#docsDlg').close(); $('#wipeDlg').showModal(); $('#wipeCancel').focus(); };
+  $('#wipeCancel').onclick = () => $('#wipeDlg').close();
+  $('#wipeBackup').onclick = () => $('#exportJson').click();
+  $('#wipeOk').onclick = () => {
+    clearTimeout(saveTimer);
+    try { Object.keys(localStorage).filter(k => k.startsWith('sm.')).forEach(k => localStorage.removeItem(k)); } catch {}
+    try { sessionStorage.setItem('sm.wiped', '1'); } catch {}
+    wiping = true;
+    location.replace(baseUrl());
+  };
   $('#exportJson').onclick = () => download(`soumission-sauvegarde-${today()}.json`, JSON.stringify({ app: 'soumission', v: 1, profile, docs }, null, 2), 'application/json');
   $('#importJson').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
@@ -811,6 +829,7 @@ async function boot() {
   refresh();
   saveNow();
   if (firstRun) $('#secBiz').open = true;
+  try { if (sessionStorage.getItem('sm.wiped')) { sessionStorage.removeItem('sm.wiped'); toast(t('wiped')); } } catch {}
   window.addEventListener('pagehide', saveNow);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
   if (h.startsWith('#s=')) { await importSigned(h); history.replaceState(null, '', baseUrl()); }

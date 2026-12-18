@@ -171,7 +171,7 @@
         <button class="btn ghost" id="cmPrint" data-i18n="printCopy">Imprimer ma copie</button>
       </div>
     </section>
-    <p class="made-with"><a href="./" data-i18n="madeWith">Fait avec Soumission — créez les vôtres gratuitement</a></p>
+    <p class="made-with"><a href="./" data-i18n="madeWith">Fait avec Soumission — créez les vôtres gratuitement</a> · <a href="privacy.html" data-i18n="privacyLink">Politique de confidentialité</a></p>
   </div>
 </main>
 
@@ -196,6 +196,7 @@
     <button class="btn small ghost" id="exportJson" data-i18n="backup">Sauvegarder (JSON)</button>
     <label class="btn small ghost file"><span data-i18n="restore">Restaurer</span><input type="file" id="importJson" accept="application/json,.json"></label>
     <button class="btn small ghost" id="exportCsv" data-i18n="csv">Exporter CSV (comptable)</button>
+    <button class="btn small danger" id="btnWipe" data-i18n="wipe">Effacer toutes mes données</button>
   </div>
 </dialog>
 
@@ -215,10 +216,21 @@
   </div>
 </dialog>
 
+<!-- Erase-all dialog -->
+<dialog id="wipeDlg" class="modal" aria-labelledby="wipeTitle" aria-describedby="wipeText">
+  <h2 id="wipeTitle" data-i18n="wipeTitle">Effacer toutes vos données ?</h2>
+  <p id="wipeText" data-i18n="wipeText">Tous vos documents, votre profil d'entreprise et votre logo seront supprimés de ce navigateur. Cette action est définitive. Nous n'avons aucune copie : rien n'est stocké ailleurs.</p>
+  <div class="row gap wrap end">
+    <button class="btn ghost" id="wipeBackup" data-i18n="wipeBackup">Sauvegarder d'abord (JSON)</button>
+    <button class="btn ghost" id="wipeCancel" data-i18n="cancel">Annuler</button>
+    <button class="btn danger-solid" id="wipeOk" data-i18n="wipeOk">Oui, tout effacer</button>
+  </div>
+</dialog>
+
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <footer class="foot">
-  <p data-i18n="privacy">Vos données restent dans ce navigateur. Aucun compte, aucun suivi.</p>
+  <p><span data-i18n="privacy">Vos données restent dans ce navigateur. Aucun compte, aucun suivi.</span> · <a href="privacy.html" id="privacyLink" data-i18n="privacyLink">Politique de confidentialité</a></p>
   <p>© zito7</p>
 </footer>
 
