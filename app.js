@@ -26,6 +26,8 @@ const UI = {
     all:'Tous', quotes:'Soumissions', invoices:'Factures', unpaid:'Factures impayées', backup:'Sauvegarder (JSON)',
     restore:'Restaurer', csv:'Exporter CSV (comptable)', cancel:'Annuler',
     privacy:'Vos données restent dans ce navigateur. Aucun compte, aucun suivi.',
+    importMismatch:'Refusé : le contenu signé ne correspond pas à votre soumission (modifiée par quelqu’un, ou par vous après l’envoi). Renvoyez un nouveau lien.',
+    externalWarn:'Importée depuis un lien externe : vérifiez les prix avant de vous y fier.',
     privacyLink:'Politique de confidentialité', wipe:'Effacer toutes mes données', wipeTitle:'Effacer toutes vos données ?',
     wipeText:"Tous vos documents, votre profil d'entreprise et votre logo seront supprimés de ce navigateur. Cette action est définitive. Nous n'avons aucune copie : rien n'est stocké ailleurs.",
     wipeBackup:"Sauvegarder d'abord (JSON)", wipeOk:'Oui, tout effacer', wiped:'Toutes vos données ont été effacées.',
@@ -71,6 +73,8 @@ const UI = {
     all:'All', quotes:'Quotes', invoices:'Invoices', unpaid:'Unpaid invoices', backup:'Back up (JSON)',
     restore:'Restore', csv:'Export CSV (bookkeeping)', cancel:'Cancel',
     privacy:'Your data stays in this browser. No account, no tracking.',
+    importMismatch:'Refused: the signed content does not match your quote (changed by someone, or by you after sending). Send a new link.',
+    externalWarn:'Imported from an outside link: check the prices before relying on it.',
     privacyLink:'Privacy policy', wipe:'Erase all my data', wipeTitle:'Erase all your data?',
     wipeText:'All your documents, your business profile and your logo will be deleted from this browser. This cannot be undone. We have no copy: nothing is stored anywhere else.',
     wipeBackup:'Back up first (JSON)', wipeOk:'Yes, erase everything', wiped:'All your data has been erased.',
@@ -147,6 +151,63 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 };
 
+/* ---------------- input hardening ---------------- */
+// Everything that comes from a link, a backup file or storage goes through these before use.
+const BIDI = /[\u202A-\u202E\u2066-\u2069\u200E\u200F]/g; // invisible direction overrides (spoofing)
+const S = (v, max = 300) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '').replace(BIDI, '').slice(0, max);
+const N = v => { const n = num(v); return Math.abs(n) < 1e9 ? n : 0; };
+const ISO = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v : '';
+const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+const IMG_RE = /^data:image\/(png|jpeg|webp|svg\+xml)[;,]/;
+function cleanSig(g) {
+  if (!g || typeof g !== 'object') return null;
+  const img = typeof g.img === 'string' && IMG_RE.test(g.img) && g.img.length < 80000 ? g.img : '';
+  const name = S(g.name, 120).trim();
+  if (!img || !name) return null;
+  return { name, img, date: ISO(g.date) || today(), at: S(g.at, 40), here: g.here === true };
+}
+function cleanDoc(d) {
+  if (!d || typeof d !== 'object') return null;
+  const type = d.type === 'invoice' ? 'invoice' : d.type === 'quote' ? 'quote' : null;
+  if (!type) return null;
+  const c = d.client && typeof d.client === 'object' ? d.client : {};
+  const items = (Array.isArray(d.items) ? d.items : []).slice(0, 300).map(i => (i && i.kind === 'section')
+    ? { kind: 'section', desc: S(i.desc, 300) }
+    : { kind: 'item', desc: S(i && i.desc, 2000), qty: N(i && i.qty), unit: S(i && i.unit, 30), price: N(i && i.price), taxable: !(i && i.taxable === false) });
+  if (!items.some(i => i.kind === 'item')) items.push({ kind: 'item', desc: '', qty: 1, unit: '', price: 0, taxable: true });
+  return {
+    id: (typeof d.id === 'string' && /^[a-z0-9]{6,40}$/i.test(d.id)) ? d.id : uid(),
+    type, number: S(d.number, 40), date: ISO(d.date) || today(), due: ISO(d.due),
+    status: STATUSES[type].includes(d.status) ? d.status : 'draft', docLang: d.docLang === 'en' ? 'en' : 'fr',
+    client: { name: S(c.name, 200), address: S(c.address, 500), email: S(c.email, 200), phone: S(c.phone, 60) },
+    project: S(d.project, 200), items, province: own(PROV, d.province) ? d.province : 'QC',
+    discountPct: Math.min(100, Math.max(0, N(d.discountPct))), depositPct: Math.min(100, Math.max(0, N(d.depositPct))),
+    paidAmount: Math.max(0, N(d.paidAmount)), notes: S(d.notes, 5000), signature: cleanSig(d.signature),
+    sentHash: (typeof d.sentHash === 'string' && /^[0-9a-f]{64}$/.test(d.sentHash)) ? d.sentHash : '', fromQuote: S(d.fromQuote, 40), dueTouched: d.dueTouched === true, external: d.external === true,
+    created: Number.isFinite(d.created) ? d.created : Date.now(), updated: Number.isFinite(d.updated) ? d.updated : Date.now()
+  };
+}
+function cleanProfile(p, base) {
+  const out = Object.assign({}, base);
+  if (!p || typeof p !== 'object') return out;
+  [['name', 200], ['address', 500], ['phone', 60], ['email', 200], ['gst', 40], ['qst', 40], ['rbq', 40], ['payNote', 2000]]
+    .forEach(([k, m]) => { if (own(p, k)) out[k] = S(p[k], m); });
+  if (typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color)) out.color = p.color;
+  out.logo = (typeof p.logo === 'string' && IMG_RE.test(p.logo) && p.logo.length < 2e6) ? p.logo : (own(p, 'logo') ? '' : out.logo || '');
+  out.counters = {};
+  const ctr = p.counters && typeof p.counters === 'object' ? p.counters : (base && base.counters) || {};
+  Object.keys(ctr).forEach(k => { if (/^(quote|invoice)\d{4}$/.test(k) && Number.isInteger(ctr[k]) && ctr[k] >= 0) out.counters[k] = ctr[k]; });
+  return out;
+}
+// Fingerprint of what the client actually agrees to: detects a signed link whose content was altered.
+async function fingerprint(raw) {
+  const d = cleanDoc(raw) || raw; // compare normalized content on both sides
+  const core = JSON.stringify([d.type, d.number, d.date, d.due, d.client, d.project, d.items, d.province, d.discountPct, d.depositPct, d.notes]);
+  if (!(window.crypto && crypto.subtle)) return '';
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(core));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 /* ---------------- state ---------------- */
 let lang = store.get('sm.lang', 'fr');
 const t = k => (UI[lang] && UI[lang][k]) || UI.fr[k] || k;
@@ -160,8 +221,9 @@ const defaultProfile = () => ({
 let profile = store.get('sm.profile', null);
 let docs = store.get('sm.docs', null);
 const firstRun = !profile;
-if (!profile) profile = defaultProfile();
-profile.counters = profile.counters || {};
+profile = profile ? cleanProfile(profile, defaultProfile()) : defaultProfile();
+docs = Array.isArray(docs) ? docs.map(cleanDoc).filter(Boolean) : null;
+if (docs && !docs.length) docs = null;
 
 function nextNumber(type, date) {
   const y = (date || today()).slice(0, 4);
@@ -222,7 +284,7 @@ function calc(doc) {
   const dp = Math.min(100, Math.max(0, num(doc.discountPct))) / 100;
   const discount = r2(sub * dp);
   const base = r2(taxableSub * (1 - dp));
-  const p = PROV[doc.province] || PROV.QC;
+  const p = own(PROV, doc.province) ? PROV[doc.province] : PROV.QC;
   const taxes = p.t.map(([fr, en, rate]) => ({ fr, en, rate, amount: r2(base * rate / 100) }));
   const total = r2(sub - discount + taxes.reduce((s, x) => s + x.amount, 0));
   const deposit = r2(total * Math.min(100, Math.max(0, num(doc.depositPct))) / 100);
@@ -348,7 +410,7 @@ function updateTaxHint() {
 }
 function updateSignState() {
   const s = current.signature;
-  $('#signState').textContent = s ? `✔ ${t('signed')} ${s.name} — ${dateFmt(s.date, lang)}` : t('notSigned');
+  $('#signState').textContent = (s ? `✔ ${t('signed')} ${s.name} — ${dateFmt(s.date, lang)}` : t('notSigned')) + (current.external ? ' · ⚠ ' + t('externalWarn') : '');
 }
 function updateClientList() {
   const names = [...new Set(docs.map(d => d.client && d.client.name).filter(Boolean))];
@@ -474,9 +536,9 @@ function renderDocList() {
   ].map(([l, v, n]) => `<div class="stat"><b>${v}</b><span>${l} · ${n}</span></div>`).join('');
   $('#docList').innerHTML = list.length ? list.map(d => {
     const es = effectiveStatus(d);
-    return `<li class="${d === current ? 'current' : ''}" data-id="${d.id}">
-      <div><div class="t">${esc(d.number)} <span class="badge b-${es}">${t('st_' + es)}</span></div>
-      <div class="s">${t(d.type)} · ${esc(d.client.name || '—')}${d.project ? ' · ' + esc(d.project) : ''} · ${dateFmt(d.date, lang)}</div></div>
+    return `<li class="${d === current ? 'current' : ''}" data-id="${esc(d.id)}">
+      <div><div class="t">${esc(d.number)} <span class="badge b-${esc(es)}">${esc(t('st_' + es))}</span></div>
+      <div class="s">${esc(t(d.type))} · ${esc(d.client.name || '—')}${d.project ? ' · ' + esc(d.project) : ''} · ${dateFmt(d.date, lang)}</div></div>
       <div class="amt">${money(calc(d).total, lang)}</div>
       <div class="acts">
         <button class="btn small" data-act="open">${t('open')}</button>
@@ -501,25 +563,38 @@ async function pack(obj) {
   }
   return 'j' + b64u.enc(data);
 }
+const MAX_LINK = 300000, MAX_JSON = 2000000; // refuse oversized links and "zip bombs"
 async function unpack(str) {
+  if (typeof str !== 'string' || str.length > MAX_LINK) throw new Error('too big');
   const kind = str[0], bytes = b64u.dec(str.slice(1));
   let data = bytes;
   if (kind === 'z') {
-    const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    data = new Uint8Array(await new Response(ds).arrayBuffer());
-  }
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    const parts = []; let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > MAX_JSON) { reader.cancel(); throw new Error('too big'); }
+      parts.push(value);
+    }
+    data = new Uint8Array(total); let o = 0; parts.forEach(p => { data.set(p, o); o += p.length; });
+  } else if (kind !== 'j') throw new Error('bad');
+  if (data.length > MAX_JSON) throw new Error('too big');
   return JSON.parse(new TextDecoder().decode(data));
 }
 function baseUrl() { return location.href.split('#')[0].split('?')[0]; }
 function sharePayload(doc) {
   const pf = { name: profile.name, address: profile.address, phone: profile.phone, email: profile.email, gst: profile.gst, qst: profile.qst, rbq: profile.rbq, color: profile.color, payNote: profile.payNote, logo: '' };
   if (profile.logo && profile.logo.length < 12000) pf.logo = profile.logo;
-  const d = JSON.parse(JSON.stringify(doc)); delete d.signature;
+  const d = JSON.parse(JSON.stringify(doc)); delete d.signature; delete d.external;
   return { v: 1, p: pf, d };
 }
 async function makeShareLink() {
   if (current.status === 'draft') { current.status = 'sent'; fillStatus(); }
-  const url = baseUrl() + '#d=' + await pack(sharePayload(current));
+  const payload = sharePayload(current);
+  current.sentHash = await fingerprint(current);
+  const url = baseUrl() + '#d=' + await pack(payload);
   $('#shareUrl').value = url;
   const subj = `${t('mailSubjQ')} ${current.number} — ${profile.name}`;
   $('#mailShare').href = `mailto:${encodeURIComponent(current.client.email || '')}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(t('mailBody') + url)}`;
@@ -532,14 +607,24 @@ async function copyText(text) {
   catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} ta.remove(); return ok; }
 }
 async function importSigned(str) {
-  const m = String(str).match(/#s=([A-Za-z0-9_-]+)/);
+  const m = String(str).match(/#s=([A-Za-z0-9_-]{1,300000})/);
   if (!m) { toast(t('importBad')); return false; }
   let payload;
   try { payload = await unpack(m[1]); } catch { toast(t('importBad')); return false; }
-  if (!payload || !payload.d || !payload.sig) { toast(t('importBad')); return false; }
-  let doc = docs.find(d => d.id === payload.d.id);
-  if (doc) { doc.signature = payload.sig; doc.status = 'accepted'; toast(t('imported')); }
-  else { doc = Object.assign(payload.d, { signature: payload.sig, status: 'accepted' }); docs.unshift(doc); toast(t('importUnknown')); }
+  const incoming = payload && cleanDoc(payload.d);
+  const sig = payload && cleanSig(payload.sig);
+  if (!incoming || !sig || incoming.type !== 'quote') { toast(t('importBad')); return false; }
+  let doc = docs.find(d => d.id === incoming.id);
+  const signedHash = await fingerprint(incoming);
+  if (doc) {
+    // The client must have signed exactly what we have on file.
+    const ours = await fingerprint(doc);
+    if (signedHash && ours && signedHash !== ours) { toast(t('importMismatch')); return false; }
+    doc.signature = sig; doc.status = 'accepted'; toast(t('imported'));
+  } else {
+    doc = Object.assign(incoming, { signature: sig, status: 'accepted', external: true });
+    docs.unshift(doc); toast(t('importUnknown'));
+  }
   openDoc(doc);
   return true;
 }
@@ -593,7 +678,9 @@ function SigPad(canvas) {
 async function startClientMode(str) {
   let payload;
   try { payload = await unpack(str); } catch { payload = null; }
-  if (!payload || !payload.d) { location.hash = ''; return false; }
+  const cleanD = payload && cleanDoc(payload.d);
+  if (!cleanD) { history.replaceState(null, '', baseUrl()); return false; }
+  payload = { d: cleanD, p: cleanProfile(payload.p, { name: '', address: '', phone: '', email: '', gst: '', qst: '', rbq: '', color: '#14532d', logo: '', payNote: '' }), sig: null };
   $('#editorMode').hidden = true; $('#appActions').querySelectorAll('.btn:not(.lang)').forEach(b => b.hidden = true);
   $('#clientMode').hidden = false;
   const doc = payload.d, pf = payload.p;
@@ -617,7 +704,7 @@ async function startClientMode(str) {
     if (pad.isEmpty()) { err.textContent = t('needSig'); return; }
     if (!$('#cmAgree').checked) { err.textContent = t('needAgree'); $('#cmAgree').focus(); return; }
     err.textContent = '';
-    payload.sig = { name, img: pad.data(), date: today(), at: new Date().toISOString() };
+    payload.sig = cleanSig({ name, img: pad.data(), date: today(), at: new Date().toISOString() });
     const url = baseUrl() + '#s=' + await pack({ v: 1, d: doc, sig: payload.sig });
     $('#cmSignedUrl').value = url;
     $('#cmMail').href = `mailto:${encodeURIComponent(pf.email || '')}?subject=${encodeURIComponent((doc.docLang === 'en' ? 'Signed quote ' : 'Soumission signée ') + doc.number)}&body=${encodeURIComponent(t('mailBack') + url)}`;
@@ -792,12 +879,15 @@ function bindEditor() {
   $('#exportJson').onclick = () => download(`soumission-sauvegarde-${today()}.json`, JSON.stringify({ app: 'soumission', v: 1, profile, docs }, null, 2), 'application/json');
   $('#importJson').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
+    if (f.size > 20e6) { toast(t('restoreBad')); e.target.value = ''; return; }
     f.text().then(txt => {
       const data = JSON.parse(txt);
-      if (data.app !== 'soumission' || !Array.isArray(data.docs)) throw new Error();
-      profile = Object.assign(defaultProfile(), data.profile || {});
+      if (!data || data.app !== 'soumission' || !Array.isArray(data.docs)) throw new Error();
+      profile = cleanProfile(data.profile, profile);
       const ids = new Set(docs.map(d => d.id));
-      data.docs.forEach(d => { if (!ids.has(d.id)) docs.push(d); else Object.assign(docs.find(x => x.id === d.id), d); });
+      data.docs.slice(0, 5000).map(cleanDoc).filter(Boolean).forEach(d => {
+        if (!ids.has(d.id)) docs.push(d); else { const i = docs.findIndex(x => x.id === d.id); docs[i] = d; if (current.id === d.id) current = d; }
+      });
       docs.sort((a, b) => (b.created || 0) - (a.created || 0));
       openDoc(docs[0]); renderDocList(); toast(t('restored'));
     }).catch(() => toast(t('restoreBad')));
@@ -810,7 +900,7 @@ function bindEditor() {
       const g = c.taxes[0] ? c.taxes[0].amount : 0, q = c.taxes[1] ? c.taxes[1].amount : 0;
       return [d.type, d.number, d.date, d.due, effectiveStatus(d), d.client.name, d.project, c.sub, c.discount, g, q, c.total, d.type === 'invoice' ? c.paid : 0, d.type === 'invoice' ? c.balance : 0];
     });
-    const csv = [head, ...rows].map(r => r.map(v => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(',')).join('\r\n');
+    const csv = [head, ...rows].map(r => r.map(v => { let s = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(',')).join('\r\n');
     download(`soumission-${today()}.csv`, '\ufeff' + csv, 'text/csv');
   };
 }
@@ -823,6 +913,8 @@ function download(name, text, type) {
 async function boot() {
   const h = location.hash;
   if (h.startsWith('#d=')) { if (await startClientMode(h.slice(3))) return; }
+  $$('input[data-f], input[data-p], #sdName, #cmName').forEach(el => { if (el.type !== 'number' && el.type !== 'date' && el.type !== 'color') el.maxLength = 200; });
+  $$('textarea[data-f], textarea[data-p]').forEach(el => { el.maxLength = 5000; });
   applyLang();
   bindEditor();
   fillEditor();

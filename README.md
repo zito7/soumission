@@ -35,6 +35,19 @@ Entrepreneurs en rénovation, paysagistes, déneigeurs, électriciens, plombiers
 3. **Service sur mesure** : installer l'outil avec le logo, les conditions et la liste de prix d'une entreprise, et l'héberger sur son propre domaine.
 4. **Porte d'entrée vers des clients** : chaque lien de signature affiche « Fait avec Soumission », ce qui ramène de nouveaux utilisateurs.
 
+## Sécurité / Security
+
+Aucun serveur, compte, base de données ou API : la plupart des attaques web (requêtes HTTP, connexion, jetons, GraphQL, RLS, cache, WebSocket…) n'ont rien à viser. Ce qui reste est protégé :
+
+- **Données importées validées** : chaque lien, sauvegarde JSON ou donnée locale est nettoyé (types, longueurs, formats) avant usage, et tout le texte est échappé à l'affichage. Un lien piégé ne peut pas exécuter de code.
+- **Politique de sécurité du contenu (CSP)** : seuls les scripts du site peuvent s'exécuter ; aucune connexion réseau sortante.
+- **Liens signés vérifiés** : une empreinte SHA-256 du contenu est comparée à votre soumission ; un lien dont un prix ou une ligne a été modifié est refusé.
+- **Taille limitée** : liens et fichiers trop volumineux refusés (pas de « bombe » de décompression).
+- **Export CSV protégé** contre l'injection de formules dans Excel.
+- **Caractères invisibles d'inversion de texte** retirés des noms (anti-usurpation).
+
+> La signature par lien est une preuve d'acceptation pratique, pas une signature électronique certifiée.
+
 ## Technique
 
 HTML, CSS et JavaScript purs, sans dépendance. Compression `deflate-raw` (CompressionStream) pour les liens, signature vectorielle en SVG (≈ 1,4 ko par lien signé), hébergé sur GitHub Pages.
